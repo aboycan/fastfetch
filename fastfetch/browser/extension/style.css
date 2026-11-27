@@ -1,0 +1,8 @@
+body { font: 13px "Segoe UI", system-ui, sans-serif; width: 280px; margin: 14px; color: #1b1b1f; }
+body.options { width: auto; max-width: 640px; }
+h1 { font-size: 18px; margin: 0; color: #0f6cbd; }
+.tag { margin: 2px 0 12px; color: #616161; }
+button { width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #0f6cbd; color: #fff; cursor: pointer; }
+body.options button { width: auto; padding: 6px 18px; }
+label { display: block; margin: 10px 0; }
+.muted { color: #616161; }

@@ -1,0 +1,12 @@
+# FastFetch runtime dependencies (Python 3.12+, Windows 10/11 x64).
+# Ranges are constrained to tested major versions. For a release build, freeze
+# the exact versions you tested into requirements.lock:
+#     pip install -r requirements.txt && pip freeze > requirements.lock
+# and build from the lock file (pip install -r requirements.lock).
+PySide6>=6.7,<7
+httpx>=0.27,<0.29
+psutil>=5.9,<8
+keyring>=25.0,<26
+# yt-dlp tracks website changes and must be updated regularly. Update it on
+# purpose (see docs/ARCHITECTURE.md, "Extractor updates"), never implicitly.
+yt-dlp>=2025.1.15

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.ffpart
+benchmarks/results/
+requirements.lock
+.venv/
+.install-state
+.DS_Store
+*.egg-info/
