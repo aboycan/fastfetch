@@ -33,6 +33,10 @@ class MediaFormat:
             return min(self.width, self.height)
         return self.height
 
+    @property
+    def is_h264(self) -> bool:
+        return (self.vcodec or "").lower().startswith(("avc1", "avc3", "h264"))
+
     def label(self) -> str:
         bits = [self.ext.upper()]
         if self.has_video:
@@ -49,7 +53,7 @@ class MediaFormat:
 
 @dataclass
 class QualityOption:
-    key: str  # "best", "1080", "audio", "format:<id>"
+    key: str  # "best", "max", "1080", "audio", "format:<id>"
     label: str
     est_size: int | None
     size_is_estimate: bool
@@ -102,14 +106,24 @@ class MediaInfo:
         vids = [f for f in self.video_formats if f.resolution and (height is None or f.resolution <= height)]
         if not vids:
             return None
-        return max(vids, key=lambda f: (f.resolution or 0, f.has_audio is False, f.tbr or 0))
+        return max(vids, key=lambda f: (f.resolution or 0, f.is_h264, f.has_audio is False, f.tbr or 0))
+
+    def _best_compatible_video(self) -> MediaFormat | None:
+        """Highest H.264 resolution, or the highest of any kind when there is no H.264."""
+        h264 = [f for f in self.video_formats if f.resolution and f.is_h264]
+        return max(h264, key=lambda f: (f.resolution, f.tbr or 0)) if h264 else self._best_video_at_most(None)
 
     def quality_options(self) -> list[QualityOption]:
         """Only qualities that exist in this media are offered."""
         opts: list[QualityOption] = []
         if self.video_formats:
-            size, est = self._estimate(self._best_video_at_most(None))
-            opts.append(QualityOption("best", "Best available quality", size, est))
+            best, highest = self._best_compatible_video(), self._best_video_at_most(None)
+            size, est = self._estimate(best)
+            name = "Best quality that plays on any device"
+            opts.append(QualityOption("best", f"{name} ({best.resolution}p)" if best else name, size, est))
+            if best and highest and highest.resolution > best.resolution:
+                size, est = self._estimate(highest)
+                opts.append(QualityOption("max", f"Highest resolution ({highest.resolution}p, may need VLC)", size, est))
             present = {f.resolution for f in self.video_formats if f.resolution}
             for q in STANDARD_QUALITIES:
                 if q in present:
@@ -135,20 +149,26 @@ class MediaInfo:
 
 
 def format_selector(quality: str = "best", format_id: str | None = None,
-                    audio_only: bool = False) -> tuple[str, list[str]]:
+                    audio_only: bool = False, container: str | None = None) -> tuple[str, list[str]]:
     """yt-dlp (format, format_sort) for a user choice.
 
     A height cap is expressed as the sort key "res:<h>" - yt-dlp's documented
     way to prefer the largest resolution not above h, where "res" is the
     short side, matching how options are offered.
+
+    MP4 files are expected to play everywhere, but sites offer their highest
+    resolutions only as VP9 or AV1, which QuickTime and many devices cannot
+    play. So for MP4, "best" means the best H.264/AAC version, and a chosen
+    resolution prefers H.264 where it exists. "max" ignores compatibility.
     """
+    compatible = ["vcodec:h264", "acodec:aac"] if container == "mp4" else []
     if format_id:
         return f"{format_id}+bestaudio/{format_id}", []
     if audio_only or quality == "audio":
         return "bestaudio/best", []
     if quality and quality.isdigit():
-        return "bv*+ba/b", [f"res:{int(quality)}"]
-    return "bv*+ba/b", []
+        return "bv*+ba/b", [f"res:{int(quality)}", *compatible]
+    return "bv*+ba/b", [] if quality == "max" else compatible
 
 
 def _int(v) -> int | None:

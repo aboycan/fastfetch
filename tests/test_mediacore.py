@@ -104,6 +104,61 @@ def test_format_selectors():
     assert format_selector("720") == ("bv*+ba/b", ["res:720"])
     assert format_selector("audio")[0] == "bestaudio/best"
     assert format_selector("best", format_id="137") == ("137+bestaudio/137", [])
+    h264 = ["vcodec:h264", "acodec:aac"]
+    assert format_selector("best", container="mp4") == ("bv*+ba/b", h264)
+    assert format_selector("2160", container="mp4") == ("bv*+ba/b", ["res:2160", *h264])  # resolution wins
+    assert format_selector("max", container="mp4") == ("bv*+ba/b", [])
+    assert format_selector("best", container="webm") == ("bv*+ba/b", [])  # WebM cannot hold H.264
+
+
+# As YouTube offers Shorts: H.264 stops at 1080p, higher resolutions are VP9/AV1 only.
+SHORT_4K = [
+    {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 130, "filesize": 700_000},
+    {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "abr": 128, "filesize": 690_000},
+    {"format_id": "299", "ext": "mp4", "vcodec": "avc1.64002A", "acodec": "none", "width": 1080, "height": 1920,
+     "tbr": 5578, "filesize": 28_000_000},
+    {"format_id": "399", "ext": "mp4", "vcodec": "av01.0.09M.08", "acodec": "none", "width": 1080, "height": 1920,
+     "tbr": 9000, "filesize": 12_000_000},
+    {"format_id": "315", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 2160, "height": 3840,
+     "tbr": 25974, "filesize": 133_000_000},
+    {"format_id": "401", "ext": "mp4", "vcodec": "av01.0.13M.08", "acodec": "none", "width": 2160, "height": 3840,
+     "tbr": 13384, "filesize": 68_000_000},
+]
+
+
+@pytest.mark.parametrize("quality, expected", [("best", "299+140"), ("1080", "299+140"), ("2160", None), ("max", None)])
+def test_ytdlp_picks_a_playable_format_for_mp4(quality, expected):
+    yt_dlp = pytest.importorskip("yt_dlp")
+    fmt, sort = format_selector(quality, container="mp4")
+    formats = [{**f, "url": f"https://example.com/{f['format_id']}", "protocol": "https"} for f in SHORT_4K]
+    with yt_dlp.YoutubeDL({"format": fmt, "format_sort": sort, "quiet": True, "simulate": True}) as ydl:
+        info = ydl.process_ie_result({"id": "x", "title": "t", "extractor": "t", "extractor_key": "T",
+                                      "webpage_url": "https://example.com", "formats": formats}, download=False)
+    if expected:
+        assert info["format_id"] == expected
+    else:
+        assert info["width"] == 2160
+
+
+def test_quality_options_separate_playable_from_highest():
+    opts = media_info_from_extractor("u", {"id": "x", "title": "t", "formats": SHORT_4K}).quality_options()
+    assert [o.key for o in opts] == ["best", "max", "2160", "1080", "audio"]
+    assert "1080p" in opts[0].label and opts[0].est_size == 28_700_000
+    assert "2160p" in opts[1].label
+
+
+def test_existing_file_is_not_mistaken_for_the_new_download(tmp_path):
+    from types import SimpleNamespace
+    rec = SimpleNamespace(media_options={"quality": "best", "container": "mp4"}, user_filename="100% clip.mp4",
+                          speed_limit=0)
+    core = MediaCore(Settings(), FFmpegManager(), ExtractorManager(None))
+    job = core.create_job(rec, tmp_path)
+    assert job.build_options()["outtmpl"]["default"].endswith("100%% clip.%(ext)s")
+    (tmp_path / "100% clip.mp4").write_bytes(b"older download")
+    assert job.build_options()["outtmpl"]["default"].endswith("100%% clip (1).%(ext)s")
+    core.settings.filename_conflict = "overwrite"
+    opts = job.build_options()
+    assert opts["overwrites"] and opts["outtmpl"]["default"].endswith("100%% clip.%(ext)s")
 
 
 def test_info_without_format_list():
@@ -141,7 +196,7 @@ def test_media_download_through_manager(tmp_path, fake, samples):
         assert r.final_path.endswith("Test Clip [abc123].mp4") and r.extractor == "Youtube"
         assert r.extractor_version == "2099.01.01" and r.sha256
         opts = fake.YoutubeDL.last_opts
-        assert opts["format_sort"] == ["res:720"] and opts["writesubtitles"] and opts["noplaylist"]
+        assert opts["format_sort"] == ["res:720", "vcodec:h264", "acodec:aac"] and opts["writesubtitles"] and opts["noplaylist"]
         assert opts["allow_unplayable_formats"] is False
         await m.shutdown()
     asyncio.run(go())

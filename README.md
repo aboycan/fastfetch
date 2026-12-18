@@ -66,6 +66,7 @@ The window has three rows (the **Exit** button at the top right closes FastFetch
 
 Everything for one download is on its **right-click menu**:
 - Open, Start/Resume, Pause, Retry, Show in folder.
+- **Make a copy for WhatsApp, Telegram and Signal** (finished videos): an MP4 of at most 720p and about 60 MB that these apps play directly. A WhatsApp Status can be up to 90 seconds long.
 - **Details** → General / Connections (live segment map) / Log.
 - **More** → Rename, Priority, Move up/down, Speed limit, Schedule, Copy link, Convert a copy.
 - Cancel, Delete.

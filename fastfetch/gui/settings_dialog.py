@@ -138,7 +138,8 @@ class SettingsDialog(QDialog):
         self.ffprobe.setPlaceholderText("Automatic (bundled or PATH)")
         f.addRow("FFprobe path:", self.ffprobe)
         self.quality = QComboBox()
-        for label, val in (("Best available", "best"), ("2160p", "2160"), ("1440p", "1440"), ("1080p", "1080"),
+        for label, val in (("Best that plays on any device", "best"), ("Highest resolution (may need VLC)", "max"),
+                           ("2160p", "2160"), ("1440p", "1440"), ("1080p", "1080"),
                            ("720p", "720"), ("480p", "480"), ("360p", "360"), ("Audio only", "audio")):
             self.quality.addItem(label, val)
         self.quality.setCurrentIndex(max(0, self.quality.findData(s.media_default_quality)))

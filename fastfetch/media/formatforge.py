@@ -34,7 +34,8 @@ _AAC = ("-c:a", "aac", "-b:a", "160k")
 _ANY = frozenset({"*"})
 
 TARGETS: dict[str, Target] = {
-    "mp4": Target(_H264, _AAC, frozenset({"h264", "hevc", "av1"}), frozenset({"aac", "mp3"}),
+    # AV1 is re-encoded: people convert to MP4 because the original does not play.
+    "mp4": Target(_H264, _AAC, frozenset({"h264", "hevc"}), frozenset({"aac", "mp3"}),
                   ("-movflags", "+faststart")),
     "m4v": Target(_H264, _AAC, frozenset({"h264"}), frozenset({"aac"}), ("-f", "mp4")),
     "mov": Target(_H264, _AAC, frozenset({"h264", "hevc", "prores"}), frozenset({"aac", "pcm_s16le"})),
@@ -58,6 +59,31 @@ TARGETS: dict[str, Target] = {
                   audio_fallback=("-c:a", "libopus", "-b:a", "160k")),
     "wma": Target(None, ("-c:a", "wmav2", "-b:a", "192k"), muxer=("-f", "asf")),
 }
+
+
+# "share": a copy that messaging apps play directly. WhatsApp accepts 64 MB on slow connections (100 MB
+# otherwise) and 90 seconds as a Status; Signal accepts about 100 MB.
+SHARE = "share"
+SHARE_LABEL = "a copy for WhatsApp, Telegram and Signal"
+SHARE_MAX_BYTES = 60_000_000
+STATUS_MAX_SECONDS = 90
+_SHARE_AUDIO_RATE = 128_000
+_SHARE_MAX_VIDEO_RATE = 3_000_000
+_SHARE_MIN_VIDEO_RATE = 250_000
+# Shorter side at most 720 pixels, never enlarged, both sides even (H.264 needs that).
+_SHARE_SCALE = ("scale='if(gt(iw,ih),-2,trunc(min(720,iw)/2)*2)':'if(gt(iw,ih),trunc(min(720,ih)/2)*2,-2)',"
+                "format=yuv420p")
+
+
+def target_label(target: str) -> str:
+    return SHARE_LABEL if target == SHARE else target.upper()
+
+
+def _duration(info: dict) -> float:
+    try:
+        return float((info.get("format") or {}).get("duration") or 0)
+    except ValueError:
+        return 0.0
 
 
 def _codecs(info: dict, kind: str) -> list[str]:
@@ -123,6 +149,22 @@ class FormatForge:
         args += ["-map_metadata", "0", *spec.muxer]
         return args
 
+    def build_share_args(self, info: dict) -> list[str]:
+        if not _codecs(info, "video"):
+            raise ConversionError("The file has no video track to share.")
+        rate, seconds = _SHARE_MAX_VIDEO_RATE, _duration(info)
+        if seconds:
+            rate = min(rate, int(SHARE_MAX_BYTES * 8 * 0.95 / seconds) - _SHARE_AUDIO_RATE)
+        if rate < _SHARE_MIN_VIDEO_RATE:
+            raise ConversionError("This video is too long to fit in a chat message.",
+                                  hint="Send the original as a document or file instead.")
+        self._need(_H264)
+        args = ["-map", "0:v:0", "-vf", _SHARE_SCALE, "-fpsmax", "30", "-c:v", "libx264", "-preset", "veryfast",
+                "-profile:v", "high", "-level", "4.0", "-crf", "22", "-maxrate", str(rate), "-bufsize", str(rate)]
+        if _codecs(info, "audio"):
+            args += ["-map", "0:a:0", "-c:a", "aac", "-b:a", str(_SHARE_AUDIO_RATE), "-ar", "48000", "-ac", "2"]
+        return [*args, "-map_metadata", "0", "-movflags", "+faststart"]
+
     def _need(self, enc_args: tuple[str, ...]) -> None:
         enc = _encoder_of(enc_args)
         if enc and not self.ffm.has_encoder(enc):
@@ -142,6 +184,12 @@ class FormatForge:
             raise ConversionError(f"The file to convert does not exist: {src}")
         target = target.lower().lstrip(".")
         info = await self.inspect(src)
+        if target == SHARE:
+            args = self.build_share_args(info)
+            final = unique_path(Path(out_dir or src.parent) / f"{src.stem} (share).mp4")
+            tmp = final.with_name(f".{final.stem}.ffconv.mp4")
+            await self._run_to(["-i", str(src), *args], tmp, final, expect_video=True)
+            return final
         args = self.build_args(info, target)
         final = self.output_path(src, target, out_dir)
         tmp = final.with_name(f".{final.stem}.ffconv.{target}")

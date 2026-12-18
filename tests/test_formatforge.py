@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import subprocess
 import sys
 
 import pytest
@@ -142,3 +143,43 @@ def test_ogg_without_any_encoder_is_explained(monkeypatch):
     monkeypatch.setattr(ffm, "has_encoder", lambda name: False)
     with pytest.raises(ConversionError, match="libvorbis"):
         FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")
+
+
+def test_av1_is_reencoded_for_mp4(forge):
+    info = {"streams": [{"codec_type": "video", "codec_name": "av1"}, {"codec_type": "audio", "codec_name": "opus"}]}
+    args = forge.build_args(info, "mp4")
+    assert "libx264" in args and "copy" not in args
+
+
+def test_share_copy_plays_in_messaging_apps(forge, tmp_path):
+    src = tmp_path / "phone clip.mkv"  # tall, 60 fps, 10-bit colour, 6-channel sound: all unsuitable
+    subprocess.run([FFMPEG, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1082x1922:rate=60:duration=1",
+                    "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p10le", "-c:a", "flac", "-ac", "6", str(src)], check=True)
+    out = asyncio.run(forge.convert(src, "share"))
+    assert out.name == "phone clip (share).mp4" and src.exists()
+    v, a = asyncio.run(forge.inspect(out))["streams"]
+    assert (v["codec_name"], v["pix_fmt"], v["r_frame_rate"]) == ("h264", "yuv420p", "30/1")
+    assert v["width"] == 720 and v["height"] % 2 == 0 and v["level"] <= 40
+    assert (a["codec_name"], a["channels"]) == ("aac", 2)
+    data = out.read_bytes()
+    assert data.index(b"moov") < data.index(b"mdat")  # starts playing before it is fully loaded
+
+
+def test_share_copy_never_enlarges(forge, clip, tmp_path):
+    before = asyncio.run(forge.inspect(clip))["streams"]
+    after = asyncio.run(forge.inspect(asyncio.run(forge.convert(clip, "share", out_dir=tmp_path))))["streams"]
+    size = [(s["width"], s["height"]) for s in (*before, *after) if s["codec_type"] == "video"]
+    assert size[0] == size[1]
+
+
+def test_share_copy_fits_the_size_limit(forge):
+    def info(seconds):
+        return {"streams": [{"codec_type": "video", "codec_name": "h264"}, {"codec_type": "audio", "codec_name": "aac"}],
+                "format": {"duration": str(seconds)}}
+    for seconds in (30, 300, 1100):
+        args = forge.build_share_args(info(seconds))
+        rate = int(args[args.index("-maxrate") + 1])
+        assert (rate + 128_000) * seconds / 8 <= 60_000_000
+    with pytest.raises(ConversionError, match="too long"):
+        forge.build_share_args(info(7200))

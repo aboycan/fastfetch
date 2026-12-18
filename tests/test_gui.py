@@ -123,3 +123,27 @@ def test_exit_asks_while_downloads_are_running(qapp, window, server, monkeypatch
     assert window.bridge.call_sync(window.m.active_ids)
     window.exit_btn.click()
     assert not window.isVisible() and codes == [0]
+
+
+def test_share_copy_is_offered_for_finished_videos_only(qapp, window, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QMenu
+    from fastfetch.gui import main_window
+    texts, converted = [], []
+
+    class Menu(QMenu):
+        def exec(self, *_):
+            texts.append([a.text() for a in self.actions()])
+            for a in self.actions():
+                if "WhatsApp" in a.text():
+                    a.trigger()
+    monkeypatch.setattr(main_window, "QMenu", Menu)
+    monkeypatch.setattr(window, "convert_selected", converted.append)
+    for name, status in (("a.mp4", DownloadStatus.COMPLETED), ("a.zip", DownloadStatus.COMPLETED),
+                         ("a.mp4", DownloadStatus.PAUSED)):
+        rec = SimpleNamespace(id=1, status=status, final_path=str(tmp_path / name), url="u")
+        monkeypatch.setattr(window, "_selected_record", lambda rec=rec: rec)
+        window._context_menu(QPoint(0, 0))
+    assert [any("WhatsApp" in t for t in menu) for menu in texts] == [True, False, False]
+    assert converted == ["share"]
