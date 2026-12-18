@@ -127,3 +127,18 @@ def test_cancel_stops_ffmpeg_started_through_a_shim(tmp_path):
     started = asyncio.run(scenario())
     psutil.wait_procs(started, timeout=5)
     assert not any(p.is_running() for p in started)
+
+
+@pytest.mark.parametrize("available, expected", [({"libvorbis", "libopus"}, "libvorbis"), ({"libopus"}, "libopus")])
+def test_ogg_uses_opus_only_when_vorbis_is_missing(monkeypatch, available, expected):
+    ffm = FFmpegManager()
+    monkeypatch.setattr(ffm, "has_encoder", available.__contains__)
+    args = FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")
+    assert args[args.index("-c:a") + 1] == expected
+
+
+def test_ogg_without_any_encoder_is_explained(monkeypatch):
+    ffm = FFmpegManager()
+    monkeypatch.setattr(ffm, "has_encoder", lambda name: False)
+    with pytest.raises(ConversionError, match="libvorbis"):
+        FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")

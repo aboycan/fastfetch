@@ -103,7 +103,8 @@ def test_tiny_and_empty_files(server, files, tmp_path):
 
 
 def test_interrupted_connections_are_recovered(server, files, tmp_path, transport_name):
-    url = server.url("medium.bin", interrupt=200_000, interrupts=6)
+    # The server counts interruptions per URL, so each transport needs its own.
+    url = server.url("medium.bin", interrupt=200_000, interrupts=6, run=transport_name)
     result, job = run(download(url, tmp_path, transport_name, connections=4))
     assert sha(result.path) == files["medium"].sha256
     assert job.retries >= 1
