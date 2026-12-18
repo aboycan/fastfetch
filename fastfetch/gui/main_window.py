@@ -152,7 +152,10 @@ class MainWindow(QMainWindow):
         more_btn.setToolTip("More")
         more_btn.setMenu(self._more_menu())
         more_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        for w in (self.download_btn, self.options_btn, settings_btn, more_btn):
+        self.exit_btn = QPushButton("Exit")
+        self.exit_btn.setToolTip(f"Stop downloads and close {APP_NAME} completely")
+        self.exit_btn.clicked.connect(self.exit_app)
+        for w in (self.download_btn, self.options_btn, settings_btn, more_btn, self.exit_btn):
             row.addWidget(w)
         return row
 
@@ -237,6 +240,7 @@ class MainWindow(QMainWindow):
         self.a_resume_all = act("Resume all", lambda: self.bridge.call(self.m.resume_all))
         self.a_details = act("Details…", lambda: self.show_details(), "Ctrl+I")
         act("Settings", self.open_settings, "Ctrl+,")
+        self.a_exit = act(f"Exit {APP_NAME}", self.exit_app, "Ctrl+Q")
         for text, key, delta in (("Move up in queue", "Ctrl+Up", -1), ("Move down in queue", "Ctrl+Down", 1)):
             act(text, lambda _=False, d=delta: self._each(lambda rid: self.m.move(rid, d)), key)
 
@@ -249,7 +253,7 @@ class MainWindow(QMainWindow):
             menu.addAction(self.a_pause_all)
             menu.addAction(self.a_resume_all)
             menu.addSeparator()
-            menu.addAction("Quit", self.close)
+            menu.addAction(self.a_exit)
             self.tray.setContextMenu(menu)
             self.tray.activated.connect(lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger
                                         and self.bring_to_front())
@@ -714,8 +718,17 @@ class MainWindow(QMainWindow):
                           "Free and open source under the MIT License.<br>"
                           "Only download content you are authorized to access — see RESPONSIBLE_USE.md.")
 
+    def exit_app(self) -> None:
+        """Close the window (asking first if downloads are running) and end the process."""
+        if self.close():
+            QApplication.exit(0)  # even if another window or dialog is still open
+
     def closeEvent(self, event) -> None:
-        active = self.bridge.call_sync(self.m.active_ids)
+        try:
+            active = self.bridge.call_sync(self.m.active_ids)
+        except Exception:  # a stuck engine must not prevent exiting
+            log.exception("could not ask the engine for active downloads")
+            active = []
         if active:
             answer = QMessageBox.question(
                 self, "Exit FastFetch", f"{len(active)} download(s) are running. They will be stopped and "

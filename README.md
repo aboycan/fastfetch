@@ -38,7 +38,7 @@ The installer checks for and installs everything FastFetch needs: Python 3.12+, 
 | Start | `./fastfetch.sh` (or **FastFetch** in Launchpad/Spotlight, or `fastfetch` in Terminal) | `fastfetch.cmd` (or the **FastFetch** Start menu/desktop shortcut) |
 | Uninstall | `./uninstall.sh` | `uninstall.cmd` |
 
-The app runs in the background: the terminal prompt comes back straight away, and closing the terminal doesn't stop downloads. Quit from the app itself. On macOS and Linux, `./fastfetch.sh --foreground` keeps it attached to the terminal for debugging; otherwise its terminal output goes to `logs/launcher.log` in the FastFetch data folder. `cli` commands always run in the foreground.
+The app runs in the background: the terminal prompt comes back straight away, and closing the terminal doesn't stop downloads. Use the **Exit** button to close the app and end its process. On macOS and Linux, `./fastfetch.sh --foreground` keeps it attached to the terminal for debugging; otherwise its terminal output goes to `logs/launcher.log` in the FastFetch data folder. `cli` commands always run in the foreground.
 
 Installer options:
 - `--dev` / `-Dev`: also install test and build tools, and run the tests.
@@ -58,7 +58,7 @@ Run `./fastfetch.sh cli diagnostics` (or `fastfetch.cmd cli diagnostics`) to che
 
 ## Using the app
 
-The window has three rows:
+The window has three rows (the **Exit** button at the top right closes FastFetch and ends its process):
 
 1. **Link bar:** paste a link and press **Enter** or **Download**. **Options…** lets you choose the file name, folder, connections, checksum or schedule first. For video sites it lets you pick the quality, audio only, subtitles, or a conversion. **⚙** opens Settings. **⋯** holds *Add multiple links*, *Pause all / Resume all*, Diagnostics, Export logs, the theme switch, and About.
 2. **Filter:** show All, Active, Completed, Paused, Failed or a category, and search.
@@ -76,6 +76,7 @@ Double-clicking a row opens a finished file, or shows the details of an unfinish
 - **Ctrl/⌘+P** / **Ctrl/⌘+R**: pause / resume.
 - **Del**: delete.
 - **Ctrl/⌘+N**: add multiple links.
+- **Ctrl/⌘+Q**: exit.
 
 Downloads that are still running when you quit resume the next time the app starts. A summary of active and queued downloads, overall speed and free disk space is shown at the bottom right.
 

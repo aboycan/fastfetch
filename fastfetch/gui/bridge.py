@@ -60,6 +60,8 @@ class EngineBridge(QObject):
         future = self.runtime.call(fn, *args, **kwargs)
 
         def done(f):
+            if f.cancelled():  # the engine is shutting down
+                return
             try:
                 result, err = f.result(), None
             except BaseException as exc:  # delivered to the GUI, never swallowed
