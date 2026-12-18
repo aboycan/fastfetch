@@ -65,6 +65,14 @@ class ManagerRuntime:
     def call_sync(self, fn, *args, timeout: float = 30.0, **kwargs):
         return self.call(fn, *args, **kwargs).result(timeout)
 
+    @staticmethod
+    async def _cancel_remaining() -> None:
+        """Cancel work the manager does not track, e.g. a conversion (this ends its FFmpeg process)."""
+        tasks = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
     def stop(self, timeout: float = 15.0) -> None:
         if not self._thread.is_alive():
             return
@@ -72,5 +80,9 @@ class ManagerRuntime:
             self.call(self.manager.shutdown).result(timeout)
         except Exception:
             log.exception("engine shutdown did not complete cleanly")
+        try:
+            self.call(self._cancel_remaining).result(timeout)
+        except Exception:
+            log.exception("some background work did not stop")
         self.loop.call_soon_threadsafe(self.loop.stop)
         self._thread.join(timeout)

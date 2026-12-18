@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import threading
 
 from fastfetch import APP_NAME, RESPONSIBLE_USE_SUMMARY
 from fastfetch.browser.ipc import IPCServer, validate_add_message
@@ -11,6 +13,21 @@ from fastfetch.core.runtime import ManagerRuntime, build_manager
 from fastfetch.utils.logger import get_logger, setup_logging
 
 log = get_logger("app")
+EXIT_GRACE_SECONDS = 3.0
+
+
+def _force_exit(code: int) -> None:
+    """End the process although a worker thread is stuck, e.g. in a slow website request."""
+    log.warning("background work did not finish; ending the process")
+    try:
+        import psutil
+        for child in psutil.Process().children(recursive=True):
+            if child.name().lower().startswith(("ffmpeg", "ffprobe")):
+                child.kill()
+    except Exception:
+        log.exception("could not stop FFmpeg")
+    finally:
+        os._exit(code)
 
 
 def run_gui(initial_urls: list[str] | None = None) -> int:
@@ -22,7 +39,6 @@ def run_gui(initial_urls: list[str] | None = None) -> int:
     from fastfetch.gui.main_window import ICON, MainWindow
     from fastfetch.gui.theme import stylesheet
 
-    import os
     # Qt prints harmless font-database notices on macOS; keep the terminal clean.
     os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.fonts=false;qt.text.font.db=false")
     setup_logging(app_data_dir() / "logs")
@@ -93,4 +109,8 @@ def run_gui(initial_urls: list[str] | None = None) -> int:
         except Exception:
             log.exception("IPC shutdown failed")
     runtime.stop()
+    # Python waits for worker threads before it exits; don't let one keep a closed app running.
+    watchdog = threading.Timer(EXIT_GRACE_SECONDS, _force_exit, args=(code,))
+    watchdog.daemon = True
+    watchdog.start()
     return code

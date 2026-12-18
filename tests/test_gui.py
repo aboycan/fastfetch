@@ -23,9 +23,10 @@ def qapp():
 
 
 @pytest.fixture
-def window(qapp, tmp_path):
+def window(qapp, tmp_path, monkeypatch):
     from fastfetch.gui.bridge import EngineBridge
     from fastfetch.gui.main_window import MainWindow
+    monkeypatch.setattr(MainWindow, "_save_layout", lambda self: None)  # keep the user's own window layout
     settings = Settings(download_dir=str(tmp_path / "dl"), min_segment_size=64 * 1024)
     rt = ManagerRuntime(build_manager(settings, tmp_path / "ff.db")).start()
     w = MainWindow(EngineBridge(rt), settings)
@@ -100,3 +101,25 @@ def test_download_list_fills_window_and_details_open_from_context_menu(qapp, win
     dlg.close()
     qapp.processEvents()
     assert ids[0] not in window._detail_windows
+
+
+def test_exit_button_closes_window_and_app(qapp, window, monkeypatch):
+    codes = []
+    monkeypatch.setattr(QApplication, "exit", lambda code=0: codes.append(code))
+    window.exit_btn.click()
+    assert not window.isVisible() and codes == [0]
+
+
+def test_exit_asks_while_downloads_are_running(qapp, window, server, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    codes, answers = [], [QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes]
+    monkeypatch.setattr(QApplication, "exit", lambda code=0: codes.append(code))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: answers.pop(0))
+    server.add_random_file("exit.bin", 4_000_000, seed=78)
+    window.bridge.call_sync(window.m.add, server.url("exit.bin", rate=100_000))
+    pump(qapp, lambda: window.bridge.call_sync(window.m.active_ids))
+    window.exit_btn.click()
+    assert window.isVisible() and codes == []  # "No" keeps the app and the download going
+    assert window.bridge.call_sync(window.m.active_ids)
+    window.exit_btn.click()
+    assert not window.isVisible() and codes == [0]

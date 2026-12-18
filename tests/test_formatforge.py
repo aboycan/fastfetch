@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import sys
 
 import pytest
 
@@ -103,3 +104,41 @@ def test_merge_with_incompatible_audio_reencodes(forge, tmp_path):
     out = asyncio.run(forge.merge(v, a, tmp_path / "merged.mp4"))
     codecs = {s["codec_type"]: s["codec_name"] for s in asyncio.run(forge.inspect(out))["streams"]}
     assert codecs == {"video": "h264", "audio": "aac"}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses a shell script as the shim")
+def test_cancel_stops_ffmpeg_started_through_a_shim(tmp_path):
+    import psutil
+    shim = tmp_path / "ffmpeg"
+    shim.write_text(f'#!/bin/sh\n"{FFMPEG}" "$@"\nexit $?\n')
+    shim.chmod(0o755)
+    forge_ffm = FFmpegManager(str(shim))
+
+    async def scenario():
+        task = asyncio.create_task(forge_ffm.run(["-re", "-f", "lavfi", "-i", "anullsrc", "-t", "60", "-f", "null", "-"]))
+        started = []
+        while not started:
+            await asyncio.sleep(0.05)
+            started = [c for c in psutil.Process().children(recursive=True) if c.name() == "ffmpeg"
+                       and "anullsrc" in c.cmdline() and c.exe() != "/bin/sh"]
+        task.cancel()
+        await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 5)
+        return started
+    started = asyncio.run(scenario())
+    psutil.wait_procs(started, timeout=5)
+    assert not any(p.is_running() for p in started)
+
+
+@pytest.mark.parametrize("available, expected", [({"libvorbis", "libopus"}, "libvorbis"), ({"libopus"}, "libopus")])
+def test_ogg_uses_opus_only_when_vorbis_is_missing(monkeypatch, available, expected):
+    ffm = FFmpegManager()
+    monkeypatch.setattr(ffm, "has_encoder", available.__contains__)
+    args = FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")
+    assert args[args.index("-c:a") + 1] == expected
+
+
+def test_ogg_without_any_encoder_is_explained(monkeypatch):
+    ffm = FFmpegManager()
+    monkeypatch.setattr(ffm, "has_encoder", lambda name: False)
+    with pytest.raises(ConversionError, match="libvorbis"):
+        FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")

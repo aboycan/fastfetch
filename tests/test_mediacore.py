@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
 
 import pytest
@@ -92,7 +93,8 @@ def test_expired_session_message():
     assert isinstance(err, AuthenticationError) and "sign in" in err.user_message().lower()
 
 
-def test_missing_extractor_is_explained():
+def test_missing_extractor_is_explained(monkeypatch):
+    monkeypatch.setitem(sys.modules, "yt_dlp", None)  # importing it now fails, even where it is installed
     with pytest.raises(DependencyMissingError):
         ExtractorManager(None).require()
 

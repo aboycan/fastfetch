@@ -26,6 +26,7 @@ class Target:
     copy_video: frozenset[str] = frozenset()  # source codecs that may be stream-copied
     copy_audio: frozenset[str] = frozenset()
     muxer: tuple[str, ...] = ()
+    audio_fallback: tuple[str, ...] = ()  # used when this FFmpeg build lacks the preferred audio encoder
 
 
 _H264 = ("-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p")
@@ -52,7 +53,9 @@ TARGETS: dict[str, Target] = {
     "wav": Target(None, ("-c:a", "pcm_s16le")),
     "flac": Target(None, ("-c:a", "flac")),
     "opus": Target(None, ("-c:a", "libopus", "-b:a", "160k"), copy_audio=frozenset({"opus"}), muxer=("-f", "ogg")),
-    "ogg": Target(None, ("-c:a", "libvorbis", "-q:a", "5"), copy_audio=frozenset({"vorbis", "opus"})),
+    # Homebrew's FFmpeg has no libvorbis; Opus is equally valid in an Ogg file.
+    "ogg": Target(None, ("-c:a", "libvorbis", "-q:a", "5"), copy_audio=frozenset({"vorbis", "opus"}),
+                  audio_fallback=("-c:a", "libopus", "-b:a", "160k")),
     "wma": Target(None, ("-c:a", "wmav2", "-b:a", "192k"), muxer=("-f", "asf")),
 }
 
@@ -111,8 +114,12 @@ class FormatForge:
             if "*" in spec.copy_audio or acodecs[0] in spec.copy_audio:
                 args += ["-c:a", "copy"]
             else:
-                self._need(spec.audio)
-                args += list(spec.audio)
+                audio = spec.audio
+                if spec.audio_fallback and not self.ffm.has_encoder(_encoder_of(audio)) \
+                        and self.ffm.has_encoder(_encoder_of(spec.audio_fallback)):
+                    audio = spec.audio_fallback
+                self._need(audio)
+                args += list(audio)
         args += ["-map_metadata", "0", *spec.muxer]
         return args
 
