@@ -6,9 +6,8 @@ if not exist "%PYDIR%\python.exe" (
     exit /b 1
 )
 cd /d "%~dp0"
-if /i "%~1"=="cli" (
-    "%PYDIR%\python.exe" -m fastfetch.main %*
-    exit /b %ERRORLEVEL%
-)
+rem Two lines, not one ( ) block: inside a block %ERRORLEVEL% is read before the command runs
+if /i "%~1"=="cli" "%PYDIR%\python.exe" -m fastfetch.main %*
+if /i "%~1"=="cli" exit /b %ERRORLEVEL%
 rem pythonw: start the window without leaving a console open
 start "" "%PYDIR%\pythonw.exe" -m fastfetch.main %*

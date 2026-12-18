@@ -38,10 +38,10 @@ def init(self, *args):
     def press():
         if mode == "ffmpeg":
             import psutil
-            pids = [c.pid for c in psutil.Process().children() if c.name().lower().startswith("ffmpeg")]
+            pids = [c.pid for c in psutil.Process().children(recursive=True) if c.name().lower().startswith("ffmpeg")]
             if not pids:
                 return
-            (tmp / "ffmpeg.pid").write_text(str(pids[0]))
+            (tmp / "ffmpeg.pid").write_text(" ".join(map(str, pids)))
         timer.stop()
         (tmp / "pressed").write_text(str(time.time()))
         self.close() if mode == "close" else self.exit_btn.click()
@@ -70,4 +70,5 @@ def test_process_ends(tmp_path, mode):
     assert time.time() - float((tmp_path / "pressed").read_text()) < 15
     assert not (tmp_path / "home" / "ipc.json").exists()  # the next start is not mistaken for a hand-off
     if mode == "ffmpeg":
-        assert not psutil.pid_exists(int((tmp_path / "ffmpeg.pid").read_text()))
+        pids = [int(p) for p in (tmp_path / "ffmpeg.pid").read_text().split()]  # two with a Chocolatey shim
+        assert pids and not any(psutil.pid_exists(p) for p in pids)

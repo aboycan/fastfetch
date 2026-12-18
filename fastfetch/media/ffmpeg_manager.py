@@ -21,6 +21,20 @@ INSTALL_HINT = (f"Install FFmpeg (for example: {_INSTALL_CMD}), restart FastFetc
 _CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
+def kill_tree(pid: int) -> None:
+    """Kill a process and its children. FFmpeg from Chocolatey or Scoop is a small "shim" that starts the real one."""
+    try:
+        import psutil
+        proc = psutil.Process(pid)
+        for p in (*proc.children(recursive=True), proc):
+            try:
+                p.kill()
+            except psutil.NoSuchProcess:
+                pass
+    except Exception as exc:  # already gone, or psutil is missing
+        log.debug("could not stop process tree %s: %s", pid, exc)
+
+
 def _bundled_dirs() -> list[Path]:
     dirs = []
     if getattr(sys, "frozen", False):
@@ -113,7 +127,11 @@ class FFmpegManager:
         try:
             _, err = await asyncio.wait_for(proc.communicate(), timeout)
         except (asyncio.CancelledError, asyncio.TimeoutError):
-            proc.kill()
+            kill_tree(proc.pid)
+            try:
+                proc.kill()  # in case the tree could not be read
+            except ProcessLookupError:
+                pass
             await proc.wait()
             raise
         text = err.decode("utf-8", "replace")
