@@ -142,3 +142,9 @@ def test_ogg_without_any_encoder_is_explained(monkeypatch):
     monkeypatch.setattr(ffm, "has_encoder", lambda name: False)
     with pytest.raises(ConversionError, match="libvorbis"):
         FormatForge(ffm).build_args({"streams": [{"codec_type": "audio", "codec_name": "aac"}]}, "ogg")
+
+
+def test_av1_is_reencoded_for_mp4(forge):
+    info = {"streams": [{"codec_type": "video", "codec_name": "av1"}, {"codec_type": "audio", "codec_name": "opus"}]}
+    args = forge.build_args(info, "mp4")
+    assert "libx264" in args and "copy" not in args

@@ -34,7 +34,8 @@ _AAC = ("-c:a", "aac", "-b:a", "160k")
 _ANY = frozenset({"*"})
 
 TARGETS: dict[str, Target] = {
-    "mp4": Target(_H264, _AAC, frozenset({"h264", "hevc", "av1"}), frozenset({"aac", "mp3"}),
+    # AV1 is re-encoded: people convert to MP4 because the original does not play.
+    "mp4": Target(_H264, _AAC, frozenset({"h264", "hevc"}), frozenset({"aac", "mp3"}),
                   ("-movflags", "+faststart")),
     "m4v": Target(_H264, _AAC, frozenset({"h264"}), frozenset({"aac"}), ("-f", "mp4")),
     "mov": Target(_H264, _AAC, frozenset({"h264", "hevc", "prores"}), frozenset({"aac", "pcm_s16le"})),

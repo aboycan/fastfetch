@@ -21,6 +21,7 @@ from fastfetch.media.extractor_manager import DownloadCancelled, ExtractorManage
 from fastfetch.media.ffmpeg_manager import FFmpegManager
 from fastfetch.media.formatforge import AUDIO_FORMATS
 from fastfetch.media.metadata import MediaInfo, format_selector, media_info_from_extractor
+from fastfetch.utils.file_utils import unique_path
 from fastfetch.utils.logger import get_logger
 from fastfetch.utils.speed_calculator import SpeedCalculator
 
@@ -105,21 +106,28 @@ class MediaJob:
     def build_options(self) -> dict:
         opts = dict(self.rec.media_options or {})
         audio_only = bool(opts.get("audio_only")) or opts.get("quality") == "audio"
-        fmt, sort = format_selector(opts.get("quality", "best"), opts.get("format_id"), audio_only)
         s = self.core.settings
+        container = opts.get("container") or s.media_merge_format
+        fmt, sort = format_selector(opts.get("quality", "best"), opts.get("format_id"), audio_only, container)
         name_tmpl = "%(title).150B [%(id)s].%(ext)s"
         if self.rec.user_filename:
-            stem = Path(self.rec.user_filename).stem.replace("%", "%%")
+            stem = Path(self.rec.user_filename).stem
+            if not audio_only and s.filename_conflict != "overwrite":
+                # yt-dlp would silently keep an existing file, e.g. the same video in another format.
+                stem = unique_path(self.dest_dir / f"{stem}.{container}").stem
+            stem = stem.replace("%", "%%")
             name_tmpl = stem + ".%(ext)s"
         extra = {
             "format": fmt,
             "outtmpl": {"default": str(self.dest_dir / name_tmpl)},
             "continuedl": True,
             "concurrent_fragment_downloads": max(1, min(8, s.connections_per_file)),
-            "merge_output_format": opts.get("container") or s.media_merge_format,
+            "merge_output_format": container,
         }
         if sort:
             extra["format_sort"] = sort
+        if s.filename_conflict == "overwrite":
+            extra["overwrites"] = True
         if self.rec.speed_limit:
             extra["ratelimit"] = int(self.rec.speed_limit)
         if opts.get("subtitles"):
@@ -194,6 +202,10 @@ class MediaJob:
                 raise ExtractorError(f"The downloaded media is not readable: {info['error']}")
             if not info.get("streams"):
                 raise ExtractorError("The downloaded media contains no streams.")
+            codec = next((x.get("codec_name") for x in info["streams"] if x.get("codec_type") == "video"), None)
+            if path.suffix.lower() in (".mp4", ".m4v", ".mov") and codec in ("av1", "vp9", "vp8"):
+                self._event(f"This video is {codec.upper()}, which QuickTime and some devices cannot play. Use VLC, "
+                            "or right-click it and choose More > Convert a copy to > MP4.")
         digest = await asyncio.to_thread(sha256_file, path) if self.core.settings.compute_sha256 else None
         size = path.stat().st_size
         self._emit(Progress(size, size, 0.0, self._speed.peak, 0, 0, 1, {}, [], self.retries, "completed", "media"))
