@@ -38,6 +38,8 @@ The installer checks for and installs everything FastFetch needs: Python 3.12+, 
 | Start | `./fastfetch.sh` (or **FastFetch** in Launchpad/Spotlight, or `fastfetch` in Terminal) | `fastfetch.cmd` (or the **FastFetch** Start menu/desktop shortcut) |
 | Uninstall | `./uninstall.sh` | `uninstall.cmd` |
 
+The app runs in the background: the terminal prompt comes back straight away, and closing the terminal doesn't stop downloads. Quit from the app itself. On macOS and Linux, `./fastfetch.sh --foreground` keeps it attached to the terminal for debugging; otherwise its terminal output goes to `logs/launcher.log` in the FastFetch data folder. `cli` commands always run in the foreground.
+
 Installer options:
 - `--dev` / `-Dev`: also install test and build tools, and run the tests.
 - `--no-ffmpeg` / `-NoFFmpeg`: skip FFmpeg.
