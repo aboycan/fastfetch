@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from fastfetch.config.settings import Settings
 from fastfetch.gui.download_dialog import StartOptions, folder_picker
-from fastfetch.media.formatforge import AUDIO_FORMATS, VIDEO_CONTAINERS
+from fastfetch.media.formatforge import AUDIO_FORMATS, SHARE, SHARE_LABEL, VIDEO_CONTAINERS
 from fastfetch.media.metadata import MediaInfo
 from fastfetch.utils.file_utils import sanitize_filename
 from fastfetch.utils.speed_calculator import format_eta, format_size
@@ -102,6 +102,7 @@ class MediaOptionsDialog(QDialog):
 
         self.convert = QComboBox()
         self.convert.addItem("No conversion", None)
+        self.convert.addItem(f"Make {SHARE_LABEL}", SHARE)
         for t in (*AUDIO_FORMATS, *VIDEO_CONTAINERS):
             self.convert.addItem(f"Convert a copy to {t.upper()}", t)
         form.addRow("After download:", self.convert)

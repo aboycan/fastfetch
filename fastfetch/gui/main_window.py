@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from fastfetch import APP_NAME, TAGLINE, __version__
 from fastfetch.config.settings import CATEGORIES, Settings
+from fastfetch.core.categories import VIDEO, extension_of
 from fastfetch.core.errors import DuplicateDownloadError, UnsupportedURLError
 from fastfetch.database.models import ACTIVE_STATUSES, DownloadStatus
 from fastfetch.gui.bridge import EngineBridge, error_text
@@ -26,7 +27,7 @@ from fastfetch.gui.download_table import (
 from fastfetch.gui.media_options_dialog import MediaOptionsDialog
 from fastfetch.gui.settings_dialog import SettingsDialog
 from fastfetch.gui.theme import stylesheet
-from fastfetch.media.formatforge import AUDIO_FORMATS, VIDEO_CONTAINERS
+from fastfetch.media.formatforge import AUDIO_FORMATS, SHARE, SHARE_LABEL, VIDEO_CONTAINERS, target_label
 from fastfetch.utils.diagnostics import collect, format_report
 from fastfetch.utils.logger import export_logs, get_logger
 from fastfetch.utils.speed_calculator import format_size, format_speed
@@ -597,7 +598,7 @@ class MainWindow(QMainWindow):
         rec = self._selected_record()
         if not rec:
             return
-        self.statusBar().showMessage(f"Converting to {target.upper()}…")
+        self.statusBar().showMessage(f"Converting to {target_label(target)}…")
         self.bridge.call(self.m.convert, rec.id, target,
                          on_done=lambda p: self.statusBar().showMessage(f"Converted copy saved: {p}"),
                          on_error=lambda e: QMessageBox.warning(self, "Conversion failed",
@@ -614,6 +615,8 @@ class MainWindow(QMainWindow):
             if a.isEnabled():
                 menu.addAction(a)
         menu.addAction(self.a_folder)
+        if rec.status == DownloadStatus.COMPLETED and extension_of(rec.final_path or "") in VIDEO:
+            menu.addAction(f"Make {SHARE_LABEL}", lambda: self.convert_selected(SHARE))
         menu.addSeparator()
         details = menu.addMenu("Details")
         details.addAction("General", lambda: self.show_details(rec.id, TAB_GENERAL))

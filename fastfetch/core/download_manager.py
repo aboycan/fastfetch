@@ -30,6 +30,7 @@ from fastfetch.core.retry_manager import RetryPolicy
 from fastfetch.core.scheduler import Scheduler, auto_retry_delay
 from fastfetch.database.database import Database
 from fastfetch.database.models import ACTIVE_STATUSES, DownloadRecord, DownloadStatus
+from fastfetch.media.formatforge import SHARE, STATUS_MAX_SECONDS, target_label
 from fastfetch.network.headers import split_sensitive
 from fastfetch.network.http_client import HttpClient
 from fastfetch.utils.credentials import CredentialStore
@@ -538,13 +539,16 @@ class DownloadManager:
 
     async def _convert(self, rec: DownloadRecord, target_format: str) -> Path:
         src = Path(rec.final_path)
-        self.event(rec.id, f"Converting to {target_format.upper()}…")
+        self.event(rec.id, f"Converting to {target_label(target_format)}…")
         out = await self.formatforge.convert(src, target_format)
         info = dict(rec.media_info or {})
         info["converted_path"] = str(out)
         rec.media_info = info
         self.db.update(rec)
         self.event(rec.id, f"Converted copy saved as {out.name}; original kept.")
+        if target_format == SHARE and (rec.media_info.get("duration") or 0) > STATUS_MAX_SECONDS:
+            self.event(rec.id, f"It is longer than {STATUS_MAX_SECONDS} seconds: WhatsApp may shorten it as a Status. "
+                               "It still fits in a chat.")
         return out
 
 

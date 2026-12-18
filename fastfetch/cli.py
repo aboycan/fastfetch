@@ -162,7 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--limit", type=int, help="speed limit in KB/s")
     d.add_argument("--quality", help="media quality: best (plays anywhere), max, 1080, 720, ..., audio")
     d.add_argument("--audio-only", action="store_true")
-    d.add_argument("--convert", help="convert a copy after download (mp3, mp4, ...)")
+    d.add_argument("--convert", help="convert a copy after download (mp3, mp4, ..., or share for WhatsApp/Telegram/Signal)")
     a = sub.add_parser("analyze", help="inspect a URL without downloading")
     a.add_argument("url")
     lst = sub.add_parser("list", help="show download history")
